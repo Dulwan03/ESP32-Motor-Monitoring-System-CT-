@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 PID Motor Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --card: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --blue: #3b82f6;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(59,130,246,0.18), transparent 30%),
+        radial-gradient(circle at top right, rgba(34,197,94,0.10), transparent 24%),
+        linear-gradient(160deg, #020617, #0f172a 42%, #111827 100%);
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .title p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      font-size: 14px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.7);
+    }
+
+    .dot.connected {
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(34,197,94,0.8);
+    }
+
+    .dot.error {
+      background: var(--red);
+      box-shadow: 0 0 12px rgba(239,68,68,0.8);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 18px;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    .panel-inner {
+      padding: 18px;
+    }
+
+    .panel h2,
+    .panel h3 {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+
+    .subtle {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.06);
+      color: #fff;
+      outline: none;
+      font-size: 14px;
+    }
+
+    input:focus {
+      border-color: rgba(59,130,246,0.8);
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.18);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-green {
+      background: var(--green);
+      color: #04130a;
+    }
+
+    .btn-blue {
+      background: var(--blue);
+      color: white;
+    }
+
+    .btn-red {
+      background: var(--red);
+      color: white;
+    }
+
+    .btn-gray {
+      background: #334155;
+      color: white;
+    }
+
+    .right-col {
+      display: grid;
+      gap: 18px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .stat {
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+    }
+
+    .stat .label {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .stat .value {
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.3px;
+    }
+
+    .stat small {
+      display: block;
+      margin-top: 8px;
+      color: #cbd5e1;
+      font-size: 12px;
+    }
+
+    .chart-tools {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .mini {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
+
+    .mini input {
+      width: 90px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .footer-note {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      height: 400px;
+    }
+
+    canvas {
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .btn-row {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .title h1 {
+        font-size: 22px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .stats {
+        grid-template-columns: 1fr;
+      }
+
+      .btn-row {
+        grid-template-columns: 1fr;
+      }
+
+      .wrap {
+        padding: 14px;
+      }
+
+      .chart-box {
+        height: 280px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title">
+        <h1>ESP32 PID Motor Dashboard</h1>
+        <p>Clean layout, better controls, and live motor graph.</p>
+      </div>
+
+      <div class="status-pill">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Idle</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="panel-inner">
+          <h2>Control Panel</h2>
+          <div class="subtle">Set ESP32 address, PID values, and target RPM.</div>
+
+          <div class="form-grid">
+            <div class="field full">
+              <label for="ip">ESP32 IP / Base URL</label>
+              <input id="ip" type="text" value="http://192.168.17.173" />
+            </div>
+
+            <div class="field">
+              <label for="kp">Kp</label>
+              <input id="kp" type="number" step="any" value="0.3" />
+            </div>
+
+            <div class="field">
+              <label for="kc">Kc</label>
+              <input id="kc" type="number" step="any" value="0.01" />
+            </div>
+
+            <div class="field">
+              <label for="ki">Ki</label>
+              <input id="ki" type="number" step="any" value="0.05" />
+            </div>
+
+            <div class="field">
+              <label for="target">Target RPM</label>
+              <input id="target" type="number" step="any" value="70" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="sendBtn" class="btn-green">Send PID</button>
+            <button id="testBtn" class="btn-gray">Test Connection</button>
+            <button id="startBtn" class="btn-blue">Start Monitor</button>
+            <button id="stopBtn" class="btn-red" disabled>Stop Monitor</button>
+          </div>
+
+          <div class="btn-row">
+            <button id="clearBtn" class="btn-gray">Clear Graph</button>
+            <button id="saveBtn" class="btn-gray">Save Settings</button>
+          </div>
+
+          <div class="footer-note">
+            Endpoints used: <b>/setPID</b> and <b>/data</b>
+          </div>
+        </div>
+      </section>
+
+      <div class="right-col">
+        <section class="panel">
+          <div class="panel-inner">
+            <h3>Live Data</h3>
+            <div class="stats">
+              <div class="stat">
+                <div class="label">RPM</div>
+                <div id="rpm" class="value">0.0</div>
+                <small>Current speed</small>
+              </div>
+
+              <div class="stat">
+                <div class="label">Target</div>
+                <div id="targetVal" class="value">0.0</div>
+                <small>Requested RPM</small>
+              </div>
+
+              <div class="stat">
+                <div class="label">PWM</div>
+                <div id="pwm" class="value">0</div>
+                <small>Motor drive output</small>
+              </div>
+
+              <div class="stat">
+                <div class="label">Error</div>
+                <div id="error" class="value">0.0</div>
+                <small>Target - actual</small>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-inner">
+            <div class="chart-tools">
+              <h3 style="margin:0;">Live RPM Graph</h3>
+
+              <div class="mini">
+                <label for="intervalMs">Poll (ms)</label>
+                <input id="intervalMs" type="number" min="200" step="100" value="800" />
+
+                <label for="maxPoints">Points</label>
+                <input id="maxPoints" type="number" min="20" step="10" value="60" />
+              </div>
+            </div>
+
+            <div class="chart-box">
+              <canvas id="chart"></canvas>
+            </div>
+
+            <div class="footer-note">
+              The graph updates live from your ESP32 and keeps only recent points to reduce lag.
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const el = {
+      ip: document.getElementById('ip'),
+      kp: document.getElementById('kp'),
+      kc: document.getElementById('kc'),
+      ki: document.getElementById('ki'),
+      target: document.getElementById('target'),
+      rpm: document.getElementById('rpm'),
+      targetVal: document.getElementById('targetVal'),
+      pwm: document.getElementById('pwm'),
+      error: document.getElementById('error'),
+      intervalMs: document.getElementById('intervalMs'),
+      maxPoints: document.getElementById('maxPoints'),
+      statusText: document.getElementById('statusText'),
+      statusDot: document.getElementById('statusDot'),
+      sendBtn: document.getElementById('sendBtn'),
+      testBtn: document.getElementById('testBtn'),
+      startBtn: document.getElementById('startBtn'),
+      stopBtn: document.getElementById('stopBtn'),
+      clearBtn: document.getElementById('clearBtn'),
+      saveBtn: document.getElementById('saveBtn')
+    };
+
+    let timer = null;
+    let tick = 0;
+    let busy = false;
+
+    const saved = localStorage.getItem('esp32DashboardSettings');
+    if (saved) {
+      try {
+        const s = JSON.parse(saved);
+        if (s.ip) el.ip.value = s.ip;
+        if (s.kp !== undefined) el.kp.value = s.kp;
+        if (s.kc !== undefined) el.kc.value = s.kc;
+        if (s.ki !== undefined) el.ki.value = s.ki;
+        if (s.target !== undefined) el.target.value = s.target;
+        if (s.intervalMs !== undefined) el.intervalMs.value = s.intervalMs;
+        if (s.maxPoints !== undefined) el.maxPoints.value = s.maxPoints;
+      } catch (e) {}
+    }
+
+    function normalizeBase(url) {
+      return url.trim().replace(/\/$/, '');
+    }
+
+    function setStatus(text, mode = 'idle') {
+      el.statusText.textContent = text;
+      el.statusDot.className = 'dot';
+      if (mode === 'connected') el.statusDot.classList.add('connected');
+      if (mode === 'error') el.statusDot.classList.add('error');
+    }
+
+    function saveSettings() {
+      const data = {
+        ip: el.ip.value,
+        kp: el.kp.value,
+        kc: el.kc.value,
+        ki: el.ki.value,
+        target: el.target.value,
+        intervalMs: el.intervalMs.value,
+        maxPoints: el.maxPoints.value
+      };
+      localStorage.setItem('esp32DashboardSettings', JSON.stringify(data));
+      setStatus('Settings saved', 'connected');
+    }
+
+    const ctx = document.getElementById('chart').getContext('2d');
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'RPM',
+            data: [],
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59,130,246,0.12)',
+            borderWidth: 3,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.25
+          },
+          {
+            label: 'Target RPM',
+            data: [],
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34,197,94,0.10)',
+            borderWidth: 3,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.25
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: {
+          intersect: false,
+          mode: 'index'
+        },
+        plugins: {
+          legend: {
+            labels: {
+              color: '#e5e7eb'
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: {
+              color: '#94a3b8',
+              maxTicksLimit: 8
+            },
+            grid: {
+              color: 'rgba(255,255,255,0.06)'
+            }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: '#94a3b8'
+            },
+            grid: {
+              color: 'rgba(255,255,255,0.06)'
+            }
+          }
+        }
+      }
+    });
+
+    function clearChart() {
+      tick = 0;
+      chart.data.labels = [];
+      chart.data.datasets[0].data = [];
+      chart.data.datasets[1].data = [];
+      chart.update();
+      setStatus('Graph cleared', 'idle');
+    }
+
+    function setRunning(running) {
+      el.startBtn.disabled = running;
+      el.stopBtn.disabled = !running;
+      el.testBtn.disabled = running;
+    }
+
+    function getFetchTimeout(ms = 2500) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), ms);
+      return { controller, timeout };
+    }
+
+    async function sendPID() {
+      const base = normalizeBase(el.ip.value);
+
+      const payload = {
+        kp: parseFloat(el.kp.value),
+        kc: parseFloat(el.kc.value),
+        ki: parseFloat(el.ki.value),
+        target: parseFloat(el.target.value)
+      };
+
+      try {
+        setStatus('Sending PID...', 'idle');
+
+        const { controller, timeout } = getFetchTimeout();
+
+        const res = await fetch(base + '/setPID', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+
+        clearTimeout(timeout);
+
+        const text = await res.text();
+        if (!res.ok) throw new Error(text || 'Request failed');
+
+        el.targetVal.textContent = Number(payload.target).toFixed(1);
+        setStatus('PID updated successfully', 'connected');
+      } catch (err) {
+        setStatus('PID send failed: ' + err.message, 'error');
+      }
+    }
+
+    async function testConnection() {
+      await fetchData(true);
+    }
+
+    async function fetchData(isManual = false) {
+      if (busy) return;
+      busy = true;
+
+      const base = normalizeBase(el.ip.value);
+
+      try {
+        const { controller, timeout } = getFetchTimeout();
+
+        const res = await fetch(base + '/data', {
+          signal: controller.signal,
+          cache: 'no-store'
+        });
+
+        clearTimeout(timeout);
+
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+
+        const data = await res.json();
+
+        const rpm = Number(data.rpm ?? 0);
+        const target = Number(data.target ?? 0);
+        const pwm = Number(data.pwm ?? 0);
+        const error = Number(data.error ?? 0);
+
+        el.rpm.textContent = rpm.toFixed(1);
+        el.targetVal.textContent = target.toFixed(1);
+        el.pwm.textContent = String(pwm);
+        el.error.textContent = error.toFixed(1);
+
+        tick++;
+        chart.data.labels.push(String(tick));
+        chart.data.datasets[0].data.push(rpm);
+        chart.data.datasets[1].data.push(target);
+
+        const maxPoints = Math.max(20, Number(el.maxPoints.value) || 60);
+
+        while (chart.data.labels.length > maxPoints) {
+          chart.data.labels.shift();
+          chart.data.datasets[0].data.shift();
+          chart.data.datasets[1].data.shift();
+        }
+
+        chart.update();
+        setStatus(isManual ? 'Connection OK' : 'Monitoring...', 'connected');
+      } catch (err) {
+        setStatus('Connection failed: ' + err.message, 'error');
+        if (!isManual) stopMonitor();
+      } finally {
+        busy = false;
+      }
+    }
+
+    function startMonitor() {
+      if (timer) return;
+
+      saveSettings();
+      clearChart();
+      setRunning(true);
+
+      fetchData();
+
+      const interval = Math.max(200, Number(el.intervalMs.value) || 800);
+      timer = setInterval(fetchData, interval);
+
+      setStatus('Starting monitor...', 'idle');
+    }
+
+    function stopMonitor() {
+      clearInterval(timer);
+      timer = null;
+      setRunning(false);
+      setStatus('Stopped', 'idle');
+    }
+
+    el.sendBtn.addEventListener('click', sendPID);
+    el.testBtn.addEventListener('click', testConnection);
+    el.startBtn.addEventListener('click', startMonitor);
+    el.stopBtn.addEventListener('click', stopMonitor);
+    el.clearBtn.addEventListener('click', clearChart);
+    el.saveBtn.addEventListener('click', saveSettings);
+
+    window.addEventListener('beforeunload', saveSettings);
+
+    setStatus('Ready', 'idle');
+  </script>
+</body>
+</html>
